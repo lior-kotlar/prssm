@@ -8,6 +8,7 @@ from utils.data_management import compute_experiment_normalization
 import numpy as np
 import sys
 import os
+import json
 
 if len(sys.argv) < 2:
     print("Usage: python predict.py <train_directory>")
@@ -15,42 +16,77 @@ if len(sys.argv) < 2:
 
 results_dir = sys.argv[1]
 saved_model_path = os.path.join(results_dir, 'train/final_model.ckpt')
+
 # 1. Load the Data
 print("Loading dataset...", flush=True)
 task = FlyFlight('../asl/Data') 
 task.load_data() 
 
-# 2. Initialize an empty model
+
+config_path = os.path.join(results_dir, 'config.json')
+
+if not os.path.exists(config_path):
+    print(f"CRITICAL ERROR: No config.json found in {results_dir}. Cannot reconstruct architecture. Exiting.", flush=True)
+    sys.exit(1)
+
+print(f"Loading configuration from {config_path}...", flush=True)
+with open(config_path, 'r') as f:
+    config = json.load(f)
+
+try:
+    hidden_dim = config['hidden_dim']
+    kernel_type = config['kernel_type']
+    n_inducing = config['n_inducing']
+    n_samples = config['n_samples']
+    inducing_noise = config['inducing_noise']
+    sensor_noise = config['sensor_noise']
+    prior_process_noise = config['prior_process_noise']
+    kernel_variance = config['kernel_variance']
+    regular_lengthscales = config['regular_lengthscales']
+    matern_lengthscales = config['matern_lengthscales']
+    periodic_lengthscales = config['periodic_lengthscales']
+    period = config['period']
+except KeyError as e:
+    print(f"CRITICAL ERROR: Missing crucial hyperparameter {e} in config.json. Exiting.", flush=True)
+    sys.exit(1)
+
+# 3. Initialize the model using the strictly loaded dimensions
 print("Initializing PRSSM...", flush=True)
-hidden_dim = 20 # Must match the hidden state dimension used during training
-
-# =====================================================================
-# THE ARCHITECTURE FIX: Match the hyper-charged training parameters!
-# =====================================================================
 model = PRSSM(result_dir=results_dir, dx=hidden_dim)
-model.N_inducing = 150
-model.N_samples = 100
 
-# Pre-allocate the correct shapes so TensorFlow builds the graph correctly
-model.var_y_np = np.ones(6) * 1e-5
-model.var_x_np = np.ones(hidden_dim) * (0.1**2)
+# Inject variables directly onto the model
+model.kernel_type = kernel_type
+model.N_inducing = n_inducing
+model.N_samples = n_samples
+model.config_inducing_inputs['noise'] = inducing_noise
+
+# Rebuild the exact noises from training
+model.var_y_np = np.ones(6) * sensor_noise
+model.var_x_np = np.ones(hidden_dim) * prior_process_noise
+
+# Kernel Hyperparameters
+model.variance = kernel_variance
+model.lengthscales = regular_lengthscales
+model.matern_lengthscales = matern_lengthscales
+model.periodic_lengthscales = periodic_lengthscales
+model.period = period
+
+print(f"Model configured to use kernel: {model.kernel_type}", flush=True)
 
 # =====================================================================
 # Restore Data Normalization
 # =====================================================================
 print("Restoring data normalization statistics from training set...", flush=True)
-
-# Re-run the exact same math the model ran during training
 u_mean, u_std, y_mean, y_std, data_mean, data_std = compute_experiment_normalization(task.train_exps)
-
-# Inject those statistics directly into the blank model
 model.set_data_normalization(u_mean, u_std, y_mean, y_std, data_mean, data_std)
 
 # 4. Load the Saved Weights
 print("Loading saved model parameters...", flush=True)
-# Point this to your saved checkpoint
 
-# Provide test_exps just so it knows the dimensions to build the TF graph
+# Because we already injected the variables directly onto the model, 
+# we safely pass config={} here. The load_model function will call _build_graph(),
+# and _build_graph() will look at the variables we just injected to build 
+# the correct Matern32 or LocallyPeriodic framework!
 model.load_model(exps=task.test_exps, config={}, name=saved_model_path)
 
 # 5. Generate Predictions (Open-Loop Freerun)
@@ -115,4 +151,4 @@ axes[-1].set_xlabel('Stroke Cycle (Time Steps)', fontsize=12)
 plt.suptitle(f'PRSSM Aerodynamic Predictions vs Ground Truth (Test Trajectory {traj_idx})', fontsize=16, y=0.98)
 plt.tight_layout(rect=[0, 0, 1, 0.97]) 
 plt.savefig(f'{results_dir}/prssm_prediction_traj_{traj_idx}.png', dpi=300)
-plt.close(fig) # Prevent memory leaks on the cluster
+plt.close(fig)
