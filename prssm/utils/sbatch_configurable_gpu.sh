@@ -10,16 +10,23 @@
 #SBATCH --mail-user=lior.kotlar@mail.huji.ac.il
 #SBATCH --mail-type=END,FAIL
 
-# New usage: sbatch -J <JOB_NAME> <THIS_FILE> <PYTHON_SCRIPT> <ARG1> <ARG2> ... <ARGN>
+# New usage: sbatch -J <JOB_NAME> <THIS_FILE> <PYTHON_SCRIPT> <CONFIG_PATH> [EXTRA_ARGS...]
 
 SCRIPT_PATH=$1
+CONFIG_PATH=$2
 
 if [ -z "$SCRIPT_PATH" ]; then
   echo "Error: No python script path provided (Argument 1)."
   exit 1
 fi
 
-shift
+if [ -z "$CONFIG_PATH" ]; then
+  echo "Error: No config file path provided (Argument 2)."
+  exit 1
+fi
+
+# Shift the first two arguments out so $@ only contains any extra arguments you might add later
+shift 2
 
 echo "started"
 cd /cs/labs/tsevi/lior.kotlar/prssm
@@ -40,8 +47,10 @@ echo "Job started on $(hostname)"
 echo "Job Name: $SLURM_JOB_NAME"
 echo "GPUs allocated: $CUDA_VISIBLE_DEVICES"
 echo "Running script: $SCRIPT_PATH"
+echo "Using config: $CONFIG_PATH"
 
 # 4. Run your hyper-charged PRSSM training!
-python "$SCRIPT_PATH" "$SLURM_JOB_ID" "$@"
+# The python script expects: python <script_path> <config_path> <job_id>
+python "$SCRIPT_PATH" "$CONFIG_PATH" "$SLURM_JOB_ID" "$@"
 
 echo "finished working"
