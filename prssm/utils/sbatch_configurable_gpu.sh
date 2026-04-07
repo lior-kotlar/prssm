@@ -49,8 +49,8 @@ echo "GPUs allocated: $CUDA_VISIBLE_DEVICES"
 echo "Running script: $SCRIPT_PATH"
 echo "Using config: $CONFIG_PATH"
 
-# 4. Run your hyper-charged PRSSM training!
+# Run your hyper-charged PRSSM training!
 # The python script expects: python <script_path> <config_path> <job_id>
-python "$SCRIPT_PATH" "$CONFIG_PATH" "$SLURM_JOB_ID" "$@"
+python "$SCRIPT_PATH" "$CONFIG_PATH" "$SLURM_JOB_NAME" "$SLURM_JOB_ID" "$@"
 
 echo "finished working"

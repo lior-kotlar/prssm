@@ -10,9 +10,10 @@ from tasks.real_world_tasks import *
 from models.prssm import PRSSM
 import numpy as np
 
-def create_directory_structure(job_id):
+def create_directory_structure(job_name, job_id):
     timestamp = datetime.now().strftime("%Y_%m_%d_%H:%M:%S")
-    results_dir = f"dsvigpssm/run_{job_id}_{timestamp}"
+    # Updated to format: dsvigpssm/jobname_jobid_timestamp
+    results_dir = f"dsvigpssm/{job_name}_{job_id}_{timestamp}"
     os.makedirs(results_dir, exist_ok=True)
     os.makedirs(os.path.join(results_dir, 'train'), exist_ok=True)
     os.makedirs(os.path.join(results_dir, 'test'), exist_ok=True)
@@ -20,13 +21,15 @@ def create_directory_structure(job_id):
     return results_dir
 
 def main():
-    # Setup argparse for required config path and optional job_id
+    # Setup argparse for required config path and optional job_name / job_id
     parser = argparse.ArgumentParser(description="Run PRSSM model training.")
     parser.add_argument("config_path", type=str, help="Path to the JSON configuration file")
+    parser.add_argument("job_name", type=str, nargs="?", default="run", help="Optional Job Name")
     parser.add_argument("job_id", type=str, nargs="?", default="0", help="Optional Job ID (e.g., from sbatch)")
     args = parser.parse_args()
 
     config_path_in = args.config_path
+    job_name = args.job_name
     job_id = args.job_id
 
     # Load the configuration from the provided JSON file
@@ -36,7 +39,7 @@ def main():
     with open(config_path_in, 'r') as f:
         config = json.load(f)
 
-    results_dir = create_directory_structure(job_id)
+    results_dir = create_directory_structure(job_name, job_id)
 
     # Load the Data
     print("Loading FlyFlight Task...", flush=True)
@@ -51,10 +54,7 @@ def main():
         sensor_noise = config["sensor_noise"]
         kernel_variance = config["kernel_variance"]
         prior_process_noise = config["prior_process_noise"]
-        matern_lengthscales = config["matern_lengthscales"]
-        periodic_lengthscales = config["periodic_lengthscales"]
         regular_lengthscales = config["regular_lengthscales"]
-        period = config["period"]
         n_inducing = config["n_inducing"]
         inducing_noise = config["inducing_noise"]
         n_samples = config["n_samples"]
@@ -88,9 +88,6 @@ def main():
     # Kernel-specific bindings
     model.kernel_type = kernel_type
     model.lengthscales = regular_lengthscales
-    model.matern_lengthscales = matern_lengthscales
-    model.periodic_lengthscales = periodic_lengthscales
-    model.period = period
 
     # --- SAVE A COPY OF CONFIGURATION TO THE RUN DIRECTORY ---
     config_dict = {
@@ -101,9 +98,6 @@ def main():
         "kernel_variance": kernel_variance,
         "prior_process_noise": prior_process_noise,
         "regular_lengthscales": regular_lengthscales,
-        "matern_lengthscales": matern_lengthscales,
-        "periodic_lengthscales": periodic_lengthscales,
-        "period": period,
         "n_inducing": n_inducing,
         "inducing_noise": inducing_noise,
         "n_samples": n_samples,

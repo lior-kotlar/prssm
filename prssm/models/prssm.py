@@ -25,7 +25,7 @@ from utils.utils_tf import variable_summaries
 from utils.initialization import init_inducing_inputs
 from utils.initialization import init_inducing_outputs
 from utils.data_management import get_subtrajectory_indices
-from gp.gp_tf import RBF, Matern32, CustomLocallyPeriodic, ManualLocallyPeriodic
+from gp.gp_tf import RBF, Matern32
 from gp.gp_tf import conditional
 
 
@@ -476,17 +476,7 @@ class PRSSM(DynamicsModel):
 
             # GP kernel
             if self.kernel_type == 'RBF':
-                RBF(input_dim=self.Dx + self.Du, variance=self.variance, lengthscales=self.lengthscales)
-            
-            elif self.kernel_type == 'locally_periodic':
-                self.kern = ManualLocallyPeriodic(
-                    input_dim=self.Dx + self.Du,
-                    variance=self.variance, 
-                    matern_lengthscales=self.matern_lengthscales, 
-                    periodic_lengthscales=self.periodic_lengthscales, 
-                    period=self.period
-                )
-
+                self.kern = RBF(input_dim=self.Dx + self.Du, variance=self.variance, lengthscales=self.lengthscales)
             else:
                 self.kern = Matern32(input_dim=self.Dx + self.Du, variance=self.variance, lengthscales=self.lengthscales)
 
