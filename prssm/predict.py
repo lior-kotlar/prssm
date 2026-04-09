@@ -16,11 +16,6 @@ if len(sys.argv) < 2:
 
 results_dir = sys.argv[1]
 saved_model_path = os.path.join(results_dir, 'train/final_model.ckpt')
-
-print("Loading dataset...", flush=True)
-task = FlyFlight('../asl/Data') 
-task.load_data() 
-
 config_path = os.path.join(results_dir, 'config.json')
 
 if not os.path.exists(config_path):
@@ -31,8 +26,11 @@ print(f"Loading configuration from {config_path}...", flush=True)
 with open(config_path, 'r') as f:
     config = json.load(f)
 
+# --- HYPERPARAMETER EXTRACTION ---
 try:
     hidden_dim = config['hidden_dim']
+    y_dim = config.get('y_dim', 6) # Dynamically set y_dim, defaulting to 6 for older configs
+    only_angacc = config.get('use_only_angacc', False) # Extract the new flag
     kernel_type = config['kernel_type']
     n_inducing = config['n_inducing']
     n_samples = config['n_samples']
@@ -45,6 +43,12 @@ except KeyError as e:
     print(f"CRITICAL ERROR: Missing crucial hyperparameter {e} in config.json. Exiting.", flush=True)
     sys.exit(1)
 
+# --- TASK INITIALIZATION ---
+print(f"Loading dataset (only_angacc={only_angacc})...", flush=True)
+task = FlyFlight('../asl/Data', only_angacc=only_angacc) 
+task.load_data() 
+
+# --- MODEL INITIALIZATION ---
 print("Initializing PRSSM...", flush=True)
 model = PRSSM(result_dir=results_dir, dx=hidden_dim)
 
@@ -53,7 +57,8 @@ model.N_inducing = n_inducing
 model.N_samples = n_samples
 model.config_inducing_inputs['noise'] = inducing_noise
 
-model.var_y_np = np.ones(6) * sensor_noise
+# Use the dynamic y_dim from the configuration file instead of hardcoded 6
+model.var_y_np = np.ones(y_dim) * sensor_noise
 model.var_x_np = np.ones(hidden_dim) * prior_process_noise
 
 model.variance = kernel_variance
@@ -67,11 +72,9 @@ model.set_data_normalization(u_mean, u_std, y_mean, y_std, data_mean, data_std)
 
 # Load the Saved Weights
 print("Loading saved model parameters...", flush=True)
-
 model.load_model(exps=task.test_exps, config={}, name=saved_model_path)
 
 print("Running predictions...", flush=True)
-
 M_pred, S_pred = model.freerun(task.test_exps)
 
 print(f"Successfully generated predictions for {len(M_pred)} total trajectories!", flush=True)
@@ -79,7 +82,6 @@ print(f"Successfully generated predictions for {len(M_pred)} total trajectories!
 print("Generating plots...", flush=True)
 
 n_trajectories = 10
-
 actual_n = min(n_trajectories, len(task.test_exps))
 print(f"Plotting the first {actual_n} test trajectories...", flush=True)
 

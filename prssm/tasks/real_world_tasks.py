@@ -260,10 +260,12 @@ class FlyFlight(AutoregTask):
     
     name = 'fly_flight'
 
-    def __init__(self, datapath, split_ratio=0.85):
+    # Added the only_angacc flag here
+    def __init__(self, datapath, split_ratio=0.85, only_angacc=False):
         super(FlyFlight, self).__init__(datapath)
         self.dt = 1/16000 # Set this to your camera/sensor sampling rate in seconds!
         self.split_ratio = split_ratio
+        self.only_angacc = only_angacc 
 
     def _load_data(self):
         filepath = os.path.join(self.datapath, 'fly_dataset.npz')
@@ -277,10 +279,15 @@ class FlyFlight(AutoregTask):
         # You likely already have a solid estimate for the average 
         # flapping frequency of the insects you are modeling.
         # Set this to your specific frequency in Hz!
-        flapping_frequency = 225.0  
+        flapping_frequency = 222.0  
         
         u_enhanced = []
         for u_traj in u_all:
+            # If the flag is True, extract only the angular acceleration
+            # Angular acceleration sits at indices 9, 10, 11
+            if self.only_angacc:
+                u_traj = u_traj[:, 9:12]
+                
             H = u_traj.shape[0] # Number of time steps in this flight
             
             # Create a time vector for this specific flight
@@ -290,12 +297,12 @@ class FlyFlight(AutoregTask):
             clock_sin = np.sin(2 * np.pi * flapping_frequency * t).reshape(-1, 1)
             clock_cos = np.cos(2 * np.pi * flapping_frequency * t).reshape(-1, 1)
             
-            # Horizontally stack the 12D body kinematics with the 2D clock
-            # u_new will now have a shape of (H, 14)
+            # Horizontally stack the body kinematics with the 2D clock
+            # u_new shape: (H, 5) if only_angacc is True, else (H, 14)
             u_new = np.hstack((u_traj, clock_sin, clock_cos))
             u_enhanced.append(u_new)
             
-        u_all = u_enhanced # Overwrite the original inputs with the 14D version
+        u_all = u_enhanced # Overwrite the original inputs
         # =================================================================
 
         num_experiments = len(u_all)
@@ -308,5 +315,6 @@ class FlyFlight(AutoregTask):
 
         print(f"Loaded {num_experiments} total flights.", flush=True)
         print(f"Training on {split_index} flights, Testing on {num_experiments - split_index} flights.", flush=True)
+        print(f"Input dimensions per timestep: {u_all[0].shape[1]}", flush=True)
 
         return True

@@ -4,7 +4,7 @@
 #SBATCH -e logs/%x_%J.err
 #SBATCH --mem=128g
 #SBATCH --cpus-per-task=8
-#SBATCH --time=24:00:00
+#SBATCH --time=32:00:00
 #SBATCH --partition=catfish,salmon
 #SBATCH --gres=gpu:1
 #SBATCH --mail-user=lior.kotlar@mail.huji.ac.il
